@@ -47,6 +47,23 @@
       proStatus = res.pro_status || 'unknown';
       proCheckedAt = Number(res.pro_checked_at) || 0;
       planExpiresAt = res.plan_expires_at || null;
+
+      // Segarkan status Pro di background saat tab baru dimuat jika token ada
+      if (
+        hasAccessToken &&
+        (!isLocalProActive() || Date.now() - proCheckedAt > PRO_CACHE_TTL_MS)
+      ) {
+        lastSilentRecheckAt = Date.now();
+        void sendMessage({ type: 'CHECK_PRO_STATUS', force: !isLocalProActive() }).then(
+          (statusRes) => {
+            if (statusRes?.ok && statusRes.data) {
+              proStatus = statusRes.data.pro_status || (statusRes.data.is_pro ? 'active' : 'free');
+              planExpiresAt = statusRes.data.plan_expires_at || null;
+              proCheckedAt = Date.now();
+            }
+          }
+        );
+      }
     }
   );
 
@@ -1054,26 +1071,13 @@
     }
 
     if (!floatingEnabled) return;
-    if (!isLocalProActive()) {
-      hidePill();
-      // Jika user sudah login tapi status lokal masih non-Pro, lakukan cek diam-diam berkala
-      // agar jika akun baru saja di-upgrade ke Pro, floating pill langsung aktif tanpa reload tab.
-      if (hasAccessToken && Date.now() - lastSilentRecheckAt > PRO_UPGRADE_RECHECK_COOLDOWN_MS) {
-        lastSilentRecheckAt = Date.now();
-        void sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
-      }
-      return;
-    }
-    if (Date.now() - proCheckedAt > PRO_CACHE_TTL_MS) {
-      void sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
-    }
     if (isEditableTarget(event.target)) {
       hidePill();
       return;
     }
 
     // Tunda 10ms agar window.getSelection() stabil setelah mouseup
-    setTimeout(() => {
+    setTimeout(async () => {
       const selection = window.getSelection();
       if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
         hidePill();
@@ -1091,6 +1095,25 @@
       if (!rect || (rect.width === 0 && rect.height === 0)) {
         hidePill();
         return;
+      }
+
+      if (!isLocalProActive()) {
+        hidePill();
+        if (!hasAccessToken) return;
+
+        if (Date.now() - lastSilentRecheckAt > PRO_UPGRADE_RECHECK_COOLDOWN_MS) {
+          lastSilentRecheckAt = Date.now();
+          const statusRes = await sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
+          if (statusRes?.ok && statusRes.data) {
+            proStatus = statusRes.data.pro_status || (statusRes.data.is_pro ? 'active' : 'free');
+            planExpiresAt = statusRes.data.plan_expires_at || null;
+            proCheckedAt = Date.now();
+          }
+        }
+
+        if (!isLocalProActive()) return;
+      } else if (Date.now() - proCheckedAt > PRO_CACHE_TTL_MS) {
+        void sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
       }
 
       currentSelection = {

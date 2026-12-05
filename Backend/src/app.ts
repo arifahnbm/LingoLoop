@@ -15,6 +15,8 @@ import storyRoutes from './routes/storyRoutes';
 import publicRoutes from './routes/publicRoutes';
 import adminAuthRoutes from './routes/adminAuthRoutes';
 import adminRoutes from './routes/adminRoutes';
+import proRoutes from './routes/proRoutes';
+import extensionRoutes from './routes/extensionRoutes';
 
 export function createApp() {
   const app = express();
@@ -67,6 +69,8 @@ export function createApp() {
   app.use('/api/study', requireAuth, studyRoutes);
   app.use('/api/ai', requireAuth, aiProxyRoutes);
   app.use('/api/stories', requireAuth, storyRoutes);
+  app.use('/api/pro', requireAuth, proRoutes);
+  app.use('/api/extension', requireAuth, extensionRoutes);
 
   // Login khusus Super Admin (email & password dari Backend/.env)
   app.use('/api/admin/auth', adminAuthRoutes);

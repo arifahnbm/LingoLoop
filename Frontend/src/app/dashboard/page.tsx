@@ -23,9 +23,16 @@ import { TactileButton } from '@/components/ui/TactileButton';
 import { QuickAddVocab } from '@/components/dashboard/QuickAddVocab';
 import { CreateDeckModal } from '@/components/dashboard/CreateDeckModal';
 import { DeckCardsModal } from '@/components/dashboard/DeckCardsModal';
+import { ProUpgradeSection } from '@/components/dashboard/ProUpgradeSection';
+import { ProExtensionSection } from '@/components/dashboard/ProExtensionSection';
 import { createClient } from '@/lib/supabase/client';
 import { ApiError, lingoloopApi } from '@/lib/api';
-import { Deck, ProfileOverviewResponse, QuotaSummary } from '@/types/lingoloop';
+import {
+  Deck,
+  ProfileOverviewResponse,
+  PublicAppConfig,
+  QuotaSummary,
+} from '@/types/lingoloop';
 
 const THEME_STYLES: Record<
   string,
@@ -80,6 +87,7 @@ function DeckIcon({ icon }: { icon: string }) {
 export default function DashboardPage() {
   const router = useRouter();
   const [overview, setOverview] = useState<ProfileOverviewResponse | null>(null);
+  const [publicConfig, setPublicConfig] = useState<PublicAppConfig | null>(null);
   const [decks, setDecks] = useState<Deck[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -97,13 +105,15 @@ export default function DashboardPage() {
         return;
       }
 
-      const [profileRes, decksRes] = await Promise.all([
+      const [profileRes, decksRes, configRes] = await Promise.all([
         lingoloopApi.getProfileOverview(),
         lingoloopApi.getDecks(),
+        lingoloopApi.getPublicConfig().catch(() => null),
       ]);
 
       setOverview(profileRes);
       setDecks(decksRes.decks);
+      setPublicConfig(configRes);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         router.replace('/login');
@@ -250,6 +260,19 @@ export default function DashboardPage() {
           onQuotaUpdated={handleQuotaUpdated}
           onOpenCreateDeck={() => setIsCreateDeckOpen(true)}
         />
+
+        {/* Paket Pro: Card Promosi (User Gratis) vs Extension & Tutorial (User Pro) */}
+        {!loading && overview && (
+          overview.profile.plan === 'pro' ? (
+            <ProExtensionSection />
+          ) : (
+            <ProUpgradeSection
+              userName={displayName}
+              userEmail={overview.profile.email}
+              publicConfig={publicConfig}
+            />
+          )
+        )}
 
         {/* Grid Deck Kosa Kata */}
         <section>

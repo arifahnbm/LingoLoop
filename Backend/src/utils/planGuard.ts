@@ -16,6 +16,15 @@ export const DEFAULT_APP_SETTINGS: AppSettingsRow = {
   pro_story_daily_fup: 5,
   whatsapp_admin_number: '6281234567890',
   pro_price_idr: 29000,
+  extension_file_path: null,
+  extension_file_name: null,
+  extension_file_size: null,
+  extension_updated_at: null,
+  tutorial_video_path: null,
+  tutorial_video_name: null,
+  tutorial_video_size: null,
+  tutorial_video_mime: null,
+  tutorial_video_updated_at: null,
   updated_at: new Date().toISOString(),
 };
 

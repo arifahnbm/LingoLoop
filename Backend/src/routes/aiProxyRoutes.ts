@@ -24,7 +24,10 @@ const autoFillSchema = z.object({
  * 3. Jika cache miss -> panggil service `AI/` dengan model & key dinamis -> simpan ke `vocab_cache`.
  * 4. Catat pemakaian ke `ai_usage_logs` & increment counter harian.
  */
-router.post('/auto-fill', async (req: Request, res: Response) => {
+export async function handleAutoFillRequest(
+  req: Request,
+  res: Response
+): Promise<void> {
   const parsed = autoFillSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -154,6 +157,8 @@ router.post('/auto-fill', async (req: Request, res: Response) => {
         'Tidak dapat terhubung ke LingoLoop AI Service. Pastikan service AI berjalan di port 5000.',
     });
   }
-});
+}
+
+router.post('/auto-fill', handleAutoFillRequest);
 
 export default router;

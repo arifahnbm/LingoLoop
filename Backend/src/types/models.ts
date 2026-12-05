@@ -6,6 +6,7 @@ export type StoryLevel = 'beginner' | 'intermediate' | 'advanced';
 export type CardSourceType = 'web' | 'extension';
 export type PlanGranted = 'pro_monthly' | 'pro_yearly' | 'pro_lifetime' | 'downgrade_free';
 export type SubscriptionAction = 'pro_30d' | 'pro_365d' | 'pro_lifetime' | 'downgrade_free';
+export type ProAssetType = 'extension' | 'tutorial_video';
 
 export interface ExampleSentence {
   en: string;
@@ -109,6 +110,15 @@ export interface AppSettingsRow {
   pro_story_daily_fup: number;
   whatsapp_admin_number: string;
   pro_price_idr: number;
+  extension_file_path: string | null;
+  extension_file_name: string | null;
+  extension_file_size: number | null;
+  extension_updated_at: string | null;
+  tutorial_video_path: string | null;
+  tutorial_video_name: string | null;
+  tutorial_video_size: number | null;
+  tutorial_video_mime: string | null;
+  tutorial_video_updated_at: string | null;
   updated_at: string;
 }
 
@@ -123,7 +133,26 @@ export interface SafeAppSettings {
   pro_story_daily_fup: number;
   whatsapp_admin_number: string;
   pro_price_idr: number;
+  extension_file_name: string | null;
+  extension_file_size: number | null;
+  extension_updated_at: string | null;
+  tutorial_video_name: string | null;
+  tutorial_video_size: number | null;
+  tutorial_video_mime: string | null;
+  tutorial_video_updated_at: string | null;
   updated_at: string;
+}
+
+export interface ProAssetsMetadata {
+  has_extension: boolean;
+  extension_file_name: string | null;
+  extension_file_size: number | null;
+  extension_updated_at: string | null;
+  has_tutorial_video: boolean;
+  tutorial_video_name: string | null;
+  tutorial_video_size: number | null;
+  tutorial_video_mime: string | null;
+  tutorial_video_updated_at: string | null;
 }
 
 export interface PublicAppConfig {

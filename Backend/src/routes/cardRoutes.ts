@@ -7,6 +7,7 @@ import { requestAIEvaluateAnswer } from '../services/aiClient';
 import { getAppSettings, logAiUsage, resolveAiRuntimeConfig } from '../utils/planGuard';
 import { Card } from '../types/models';
 import { resolveIsMastered } from './dictionaryRoutes';
+import { evaluateProAccess } from '../middleware/requireActivePro';
 
 const router = Router();
 
@@ -36,10 +37,11 @@ const createCardSchema = z.object({
 
 const updateCardSchema = createCardSchema.omit({ deck_id: true }).partial();
 
-/**
- * CRUD Flashcards — Unlimited basic text cards untuk pengguna Free maupun Pro.
- */
-router.post('/', async (req: Request, res: Response) => {
+export async function handleCreateCardRequest(
+  req: Request,
+  res: Response,
+  options?: { forceSourceType?: 'extension' }
+): Promise<void> {
   const parsed = createCardSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -50,8 +52,24 @@ router.post('/', async (req: Request, res: Response) => {
   }
 
   const userId = req.user!.id;
+  const effectiveSourceType =
+    options?.forceSourceType || parsed.data.source_type || 'web';
 
   try {
+    // Jika pembuatan kartu berasal dari Browser Extension, wajib berstatus Pro aktif
+    if (effectiveSourceType === 'extension') {
+      const access = await evaluateProAccess(userId);
+      if (!access.is_pro) {
+        res.status(403).json({
+          error: access.message,
+          code: access.code,
+          plan: access.plan,
+          plan_expires_at: access.plan_expires_at,
+        });
+        return;
+      }
+    }
+
     // Pastikan deck dimiliki oleh user
     const { data: deck, error: deckError } = await supabaseAdmin
       .from('decks')
@@ -67,6 +85,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     const insertPayload = {
       ...parsed.data,
+      source_type: effectiveSourceType,
       accepted_meanings_id: (parsed.data.accepted_meanings_id || []).map((m) =>
         m.trim().toLowerCase()
       ),
@@ -104,7 +123,12 @@ router.post('/', async (req: Request, res: Response) => {
     console.error('[POST /api/cards] Error:', error);
     res.status(500).json({ error: 'Terjadi kesalahan saat menyimpan kartu.' });
   }
-});
+}
+
+/**
+ * CRUD Flashcards — Unlimited basic text cards untuk pengguna Free maupun Pro (web).
+ */
+router.post('/', (req: Request, res: Response) => handleCreateCardRequest(req, res));
 
 router.patch('/:id', async (req: Request, res: Response) => {
   const parsed = updateCardSchema.safeParse(req.body);

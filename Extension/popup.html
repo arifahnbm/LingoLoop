@@ -133,6 +133,35 @@
           Buka Dashboard LingoLoop ↗
         </button>
       </section>
+
+      <!-- View 3: Locked (Bukan Pro / Masa Aktif Pro Berakhir) -->
+      <section id="locked-view" class="panel hidden">
+        <div class="card account-card">
+          <div class="account-info">
+            <span class="account-label">Akun Aktif</span>
+            <span id="locked-user-email" class="account-email">-</span>
+          </div>
+          <button type="button" id="locked-logout-btn" class="btn-ghost-danger">
+            Logout
+          </button>
+        </div>
+
+        <div class="card locked-card">
+          <div class="locked-icon" aria-hidden="true">🔒</div>
+          <h2 id="locked-title" class="locked-title">Fitur Khusus LingoLoop Pro</h2>
+          <p id="locked-desc" class="locked-desc">
+            Masa aktif langganan Pro Anda telah berakhir atau akun masih menggunakan paket Gratis.
+          </p>
+          <div class="locked-actions">
+            <button type="button" id="locked-upgrade-btn" class="btn-upgrade">
+              Perpanjang / Upgrade Pro di Dashboard ↗
+            </button>
+            <button type="button" id="locked-recheck-btn" class="btn-outline">
+              Cek Ulang Status Paket
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
 
     <script src="config.js"></script>

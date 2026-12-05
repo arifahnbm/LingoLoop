@@ -10,6 +10,7 @@ import {
   Database,
   KeyRound,
   LogOut,
+  Package,
   Power,
   Receipt,
   RefreshCw,
@@ -26,6 +27,7 @@ import { Logo } from '@/components/ui/Logo';
 import { TactileButton } from '@/components/ui/TactileButton';
 import { ManageSubscriptionModal } from '@/components/admin/ManageSubscriptionModal';
 import { ManageUserApiKeyModal } from '@/components/admin/ManageUserApiKeyModal';
+import { ProAssetsSettingsTab } from '@/components/admin/ProAssetsSettingsTab';
 import { createClient } from '@/lib/supabase/client';
 import {
   ApiError,
@@ -43,7 +45,7 @@ import {
   SafeAppSettings,
 } from '@/types/lingoloop';
 
-type AdminTab = 'overview' | 'users' | 'transactions' | 'settings';
+type AdminTab = 'overview' | 'users' | 'transactions' | 'pro_assets' | 'settings';
 type UserPlanFilter = 'all' | 'free' | 'pro' | 'expired';
 
 const MODEL_PRESETS = [
@@ -274,8 +276,6 @@ export default function SuperAdminPage() {
         free_story_weekly_limit: Number(freeStoryLimit),
         pro_autofill_daily_fup: Number(proAutofillFup),
         pro_story_daily_fup: Number(proStoryFup),
-        whatsapp_admin_number: whatsappNumber.replace(/\D/g, ''),
-        pro_price_idr: Number(proPriceIdr),
       });
       syncSettingsForm(res.settings);
       setNewApiKey('');
@@ -409,6 +409,7 @@ export default function SuperAdminPage() {
     { id: 'overview', label: 'Ringkasan', icon: Activity },
     { id: 'users', label: 'Pengguna & Langganan', icon: Users },
     { id: 'transactions', label: 'Riwayat Transaksi WA', icon: Receipt },
+    { id: 'pro_assets', label: 'Paket Pro & Aset', icon: Package },
     { id: 'settings', label: 'Pengaturan Sistem & AI', icon: Settings2 },
   ];
 
@@ -899,7 +900,22 @@ export default function SuperAdminPage() {
         )}
 
         {/* ================================================================
-            TAB 4: PENGATURAN SISTEM & AI
+            TAB 4: PENGATURAN PAKET PRO & ASET (WA, EXTENSION .ZIP, VIDEO)
+           ================================================================ */}
+        {activeTab === 'pro_assets' && (
+          <ProAssetsSettingsTab
+            settings={settings}
+            whatsappNumber={whatsappNumber}
+            setWhatsappNumber={setWhatsappNumber}
+            proPriceIdr={proPriceIdr}
+            setProPriceIdr={setProPriceIdr}
+            onSettingsUpdated={syncSettingsForm}
+            showToast={showToast}
+          />
+        )}
+
+        {/* ================================================================
+            TAB 5: PENGATURAN SISTEM & AI
            ================================================================ */}
         {activeTab === 'settings' && (
           <div className="space-y-6">
@@ -1040,14 +1056,14 @@ export default function SuperAdminPage() {
                 </div>
               </section>
 
-              {/* Kuota, FUP, Harga Pro & WhatsApp */}
+              {/* Kuota & FUP Penggunaan AI */}
               <section className="tactile-card space-y-5 p-6">
                 <div className="flex items-center gap-3">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                     <Settings2 className="h-5 w-5" />
                   </span>
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">Kuota, FUP & Harga Pro</h3>
+                    <h3 className="text-base font-bold text-slate-900">Kuota & FUP Penggunaan AI</h3>
                     <p className="text-xs font-medium text-slate-500">
                       Perubahan langsung berlaku tanpa perlu restart server.
                     </p>
@@ -1108,40 +1124,17 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Harga Paket Pro (Rp / Bulan)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={1000}
-                      value={proPriceIdr}
-                      onChange={(e) => setProPriceIdr(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                    />
-                    <span className="mt-1 block text-[11px] font-semibold text-indigo-600">
-                      Tampilan: {formatRupiah(proPriceIdr)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Nomor WhatsApp Admin (628...)
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={whatsappNumber}
-                      onChange={(e) => setWhatsappNumber(e.target.value)}
-                      placeholder="6281234567890"
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                    />
-                    <span className="mt-1 block text-[11px] font-medium text-slate-400">
-                      Format internasional tanpa tanda + atau spasi.
-                    </span>
-                  </div>
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5 text-xs font-medium text-indigo-800">
+                  Pengaturan Nomor WhatsApp Admin, Harga Paket Pro, file Extension (.zip), dan
+                  Video Tutorial kini dikelola terpusat di tab{' '}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('pro_assets')}
+                    className="font-bold underline hover:text-indigo-950"
+                  >
+                    Paket Pro & Aset
+                  </button>
+                  .
                 </div>
 
                 <div className="pt-2">

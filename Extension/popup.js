@@ -6,6 +6,7 @@
 
   const loginView = document.getElementById('login-view');
   const dashboardView = document.getElementById('dashboard-view');
+  const lockedView = document.getElementById('locked-view');
 
   const loginForm = document.getElementById('login-form');
   const loginEmail = document.getElementById('login-email');
@@ -26,9 +27,26 @@
   const quickFeedback = document.getElementById('quick-feedback');
   const openDashboardBtn = document.getElementById('open-dashboard-btn');
 
+  const lockedUserEmailEl = document.getElementById('locked-user-email');
+  const lockedLogoutBtn = document.getElementById('locked-logout-btn');
+  const lockedTitleEl = document.getElementById('locked-title');
+  const lockedDescEl = document.getElementById('locked-desc');
+  const lockedUpgradeBtn = document.getElementById('locked-upgrade-btn');
+  const lockedRecheckBtn = document.getElementById('locked-recheck-btn');
+
+  let currentUser = null;
   let webAppUrl =
     (globalThis.LINGOLOOP_CONFIG && globalThis.LINGOLOOP_CONFIG.WEB_APP_URL) ||
     'http://localhost:3000';
+
+  function isProLockedError(res) {
+    return Boolean(
+      res &&
+        (res.status === 403 ||
+          res.code === 'PRO_REQUIRED' ||
+          res.code === 'SUBSCRIPTION_EXPIRED')
+    );
+  }
 
   function sendMessage(payload) {
     return new Promise((resolve) => {
@@ -79,6 +97,10 @@
         showAlert('error', 'Sesi login berakhir. Silakan masuk kembali.');
         return;
       }
+      if (isProLockedError(res)) {
+        showLockedView(currentUser, res.code, res.error);
+        return;
+      }
       deckSelect.innerHTML = '<option value="">Gagal memuat deck</option>';
       showAlert('error', res.error || 'Gagal memuat daftar deck.');
       return;
@@ -103,16 +125,109 @@
   }
 
   function showLoginView() {
+    currentUser = null;
     dashboardView.classList.add('hidden');
+    lockedView.classList.add('hidden');
     loginView.classList.remove('hidden');
   }
 
-  async function showDashboardView(user, floatingEnabled) {
+  function showLockedView(user, code, customMessage) {
+    currentUser = user || currentUser;
     loginView.classList.add('hidden');
+    dashboardView.classList.add('hidden');
+    lockedView.classList.remove('hidden');
+
+    if (lockedUserEmailEl) {
+      lockedUserEmailEl.textContent = currentUser?.email || '-';
+    }
+
+    const isExpired = code === 'SUBSCRIPTION_EXPIRED';
+    if (lockedTitleEl) {
+      lockedTitleEl.textContent = isExpired
+        ? 'Masa Aktif Pro Berakhir'
+        : 'Fitur Khusus LingoLoop Pro';
+    }
+    if (lockedDescEl) {
+      lockedDescEl.textContent =
+        customMessage ||
+        (isExpired
+          ? 'Masa aktif langganan LingoLoop Pro Anda telah berakhir. Perpanjang paket Pro di dashboard untuk kembali menggunakan extension.'
+          : 'Akun Anda saat ini menggunakan paket Gratis. Upgrade ke LingoLoop Pro di dashboard untuk mengakses Browser Extension.');
+    }
+  }
+
+  async function showDashboardView(user, floatingEnabled) {
+    currentUser = user || currentUser;
+    loginView.classList.add('hidden');
+    lockedView.classList.add('hidden');
     dashboardView.classList.remove('hidden');
-    userEmailEl.textContent = user?.email || '-';
+    userEmailEl.textContent = currentUser?.email || '-';
     floatingToggle.checked = Boolean(floatingEnabled);
     await loadDecks();
+  }
+
+  async function verifyProAndRoute(user, floatingEnabled, cachedState = null) {
+    const statusRes = await sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
+
+    if (
+      statusRes.code === 'NOT_LOGGED_IN' ||
+      (statusRes.ok && !statusRes.data?.loggedIn)
+    ) {
+      showLoginView();
+      return;
+    }
+
+    if (statusRes.ok) {
+      if (statusRes.data?.is_pro) {
+        await showDashboardView(user, floatingEnabled);
+      } else {
+        showLockedView(
+          user,
+          statusRes.data?.code,
+          statusRes.data?.message
+        );
+      }
+      return;
+    }
+
+    if (isProLockedError(statusRes)) {
+      showLockedView(user, statusRes.code, statusRes.error);
+      return;
+    }
+
+    if (statusRes.status === 404) {
+      showLockedView(
+        user,
+        'PRO_REQUIRED',
+        'Endpoint Backend terbaru (/api/pro/subscription-status) belum tersedia di server yang dituju Extension/config.js. Pastikan Backend terbaru sudah di-deploy atau arahkan API_BASE_URL ke localhost:4000.'
+      );
+      showAlert(
+        'error',
+        'Backend yang dituju Extension belum diperbarui (404). Deploy Backend terbaru atau sesuaikan Extension/config.js.'
+      );
+      return;
+    }
+
+    // Jika gagal menghubungi server (offline), hanya izinkan jika cache lokal Pro masih aktif & belum lewat tanggal expiry
+    const expMs = cachedState?.plan_expires_at
+      ? new Date(cachedState.plan_expires_at).getTime()
+      : NaN;
+    const isCachedProValid =
+      cachedState?.pro_status === 'active' &&
+      (Number.isNaN(expMs) || expMs > Date.now());
+
+    if (isCachedProValid) {
+      await showDashboardView(user, floatingEnabled);
+      showAlert('error', 'Server tidak terjangkau — menampilkan mode cache.');
+    } else {
+      showLockedView(
+        user,
+        cachedState?.pro_status === 'expired'
+          ? 'SUBSCRIPTION_EXPIRED'
+          : 'PRO_REQUIRED',
+        statusRes.error || 'Gagal memverifikasi status langganan Pro. Periksa koneksi server.'
+      );
+    }
   }
 
   async function init() {
@@ -123,7 +238,11 @@
     }
 
     if (stateRes.ok && stateRes.data?.loggedIn) {
-      await showDashboardView(stateRes.data.user, stateRes.data.floating_enabled);
+      await verifyProAndRoute(
+        stateRes.data.user,
+        stateRes.data.floating_enabled,
+        stateRes.data
+      );
     } else {
       showLoginView();
     }
@@ -152,7 +271,7 @@
           ? stateRes.data.floating_enabled
           : true;
 
-      await showDashboardView(res.data?.user, floatingEnabled);
+      await verifyProAndRoute(res.data?.user, floatingEnabled);
     });
   }
 
@@ -178,18 +297,26 @@
     }
 
     loginPassword.value = '';
-    showAlert('success', 'Berhasil masuk! Selamat belajar.');
-    setTimeout(() => showAlert('', ''), 2500);
-    await showDashboardView(res.data?.user, true);
+    const stateRes = await sendMessage({ type: 'GET_STATE' });
+    const floatingEnabled =
+      stateRes.ok && typeof stateRes.data?.floating_enabled === 'boolean'
+        ? stateRes.data.floating_enabled
+        : true;
+    await verifyProAndRoute(res.data?.user, floatingEnabled);
   });
 
-  // Event: Logout
-  logoutBtn.addEventListener('click', async () => {
+  // Event: Logout (baik dari dashboard view maupun locked view)
+  async function handleLogout() {
     await sendMessage({ type: 'LOGOUT' });
     showAlert('', '');
     showQuickFeedback('', '');
     showLoginView();
-  });
+  }
+
+  logoutBtn.addEventListener('click', handleLogout);
+  if (lockedLogoutBtn) {
+    lockedLogoutBtn.addEventListener('click', handleLogout);
+  }
 
   // Event: Default Deck Change
   deckSelect.addEventListener('change', () => {
@@ -237,6 +364,10 @@
     if (!aiRes.ok) {
       quickAddBtn.disabled = false;
       quickAddBtn.textContent = 'Simpan';
+      if (isProLockedError(aiRes)) {
+        showLockedView(currentUser, aiRes.code, aiRes.error);
+        return;
+      }
       showQuickFeedback('err', aiRes.error || 'Gagal mengisi arti otomatis dengan AI.');
       return;
     }
@@ -265,6 +396,10 @@
     quickAddBtn.textContent = 'Simpan';
 
     if (!saveRes.ok) {
+      if (isProLockedError(saveRes)) {
+        showLockedView(currentUser, saveRes.code, saveRes.error);
+        return;
+      }
       showQuickFeedback('err', saveRes.error || 'Gagal menyimpan kartu.');
       return;
     }
@@ -278,9 +413,29 @@
   });
 
   // Event: Buka Dashboard LingoLoop
-  openDashboardBtn.addEventListener('click', () => {
+  function openDashboardTab() {
     chrome.tabs.create({ url: `${webAppUrl.replace(/\/$/, '')}/dashboard` });
-  });
+  }
+
+  openDashboardBtn.addEventListener('click', openDashboardTab);
+  if (lockedUpgradeBtn) {
+    lockedUpgradeBtn.addEventListener('click', openDashboardTab);
+  }
+  if (lockedRecheckBtn) {
+    lockedRecheckBtn.addEventListener('click', async () => {
+      lockedRecheckBtn.disabled = true;
+      lockedRecheckBtn.textContent = 'Memeriksa...';
+      showAlert('', '');
+      const stateRes = await sendMessage({ type: 'GET_STATE' });
+      const floatingEnabled =
+        stateRes.ok && typeof stateRes.data?.floating_enabled === 'boolean'
+          ? stateRes.data.floating_enabled
+          : true;
+      await verifyProAndRoute(currentUser, floatingEnabled, stateRes.data);
+      lockedRecheckBtn.disabled = false;
+      lockedRecheckBtn.textContent = 'Cek Ulang Status Paket';
+    });
+  }
 
   init();
 })();

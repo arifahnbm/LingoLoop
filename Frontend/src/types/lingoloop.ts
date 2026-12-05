@@ -8,6 +8,7 @@ export type SubscriptionAction = 'pro_30d' | 'pro_365d' | 'pro_lifetime' | 'down
 export type PlanGranted = 'pro_monthly' | 'pro_yearly' | 'pro_lifetime' | 'downgrade_free';
 export type DictionaryStatusFilter = 'all' | 'mastered' | 'learning';
 export type RecallMode = 'daily_review' | 'dictionary_review';
+export type ProAssetType = 'extension' | 'tutorial_video';
 
 export interface ExampleSentence {
   en: string;
@@ -200,7 +201,26 @@ export interface SafeAppSettings {
   pro_story_daily_fup: number;
   whatsapp_admin_number: string;
   pro_price_idr: number;
+  extension_file_name: string | null;
+  extension_file_size: number | null;
+  extension_updated_at: string | null;
+  tutorial_video_name: string | null;
+  tutorial_video_size: number | null;
+  tutorial_video_mime: string | null;
+  tutorial_video_updated_at: string | null;
   updated_at: string;
+}
+
+export interface ProAssetsMetadata {
+  has_extension: boolean;
+  extension_file_name: string | null;
+  extension_file_size: number | null;
+  extension_updated_at: string | null;
+  has_tutorial_video: boolean;
+  tutorial_video_name: string | null;
+  tutorial_video_size: number | null;
+  tutorial_video_mime: string | null;
+  tutorial_video_updated_at: string | null;
 }
 
 export interface DictionaryCard extends Flashcard {

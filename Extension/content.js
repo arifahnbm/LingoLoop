@@ -5,7 +5,14 @@
   window.__LINGOLOOP_CLIPPER_LOADED__ = true;
 
   const HOST_ID = 'lingoloop-vocab-clipper-root';
+  const PRO_CACHE_TTL_MS = 10 * 60 * 1000;
+  const PRO_UPGRADE_RECHECK_COOLDOWN_MS = 15 * 1000;
   let floatingEnabled = true;
+  let hasAccessToken = false;
+  let proStatus = 'unknown';
+  let proCheckedAt = 0;
+  let planExpiresAt = null;
+  let lastSilentRecheckAt = 0;
   let shadowRoot = null;
   let hostEl = null;
 
@@ -16,19 +23,55 @@
   };
   let autoCloseTimer = null;
 
-  // Sinkronkan preferensi tombol melayang dari chrome.storage.local
-  chrome.storage.local.get(['floating_enabled'], (res) => {
-    if (typeof res.floating_enabled === 'boolean') {
-      floatingEnabled = res.floating_enabled;
+  function isProLockedCode(code) {
+    return code === 'PRO_REQUIRED' || code === 'SUBSCRIPTION_EXPIRED';
+  }
+
+  function isLocalProActive() {
+    if (!hasAccessToken || proStatus !== 'active') return false;
+    if (planExpiresAt) {
+      const exp = new Date(planExpiresAt).getTime();
+      if (!Number.isNaN(exp) && exp <= Date.now()) return false;
     }
-  });
+    return true;
+  }
+
+  // Sinkronkan preferensi tombol melayang & status Pro dari chrome.storage.local
+  chrome.storage.local.get(
+    ['floating_enabled', 'access_token', 'pro_status', 'pro_checked_at', 'plan_expires_at'],
+    (res) => {
+      if (typeof res.floating_enabled === 'boolean') {
+        floatingEnabled = res.floating_enabled;
+      }
+      hasAccessToken = Boolean(res.access_token);
+      proStatus = res.pro_status || 'unknown';
+      proCheckedAt = Number(res.pro_checked_at) || 0;
+      planExpiresAt = res.plan_expires_at || null;
+    }
+  );
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === 'local' && changes.floating_enabled) {
+    if (areaName !== 'local') return;
+    if (changes.floating_enabled) {
       floatingEnabled = Boolean(changes.floating_enabled.newValue);
       if (!floatingEnabled) {
         hidePill();
       }
+    }
+    if (changes.access_token) {
+      hasAccessToken = Boolean(changes.access_token.newValue);
+    }
+    if (changes.pro_status) {
+      proStatus = changes.pro_status.newValue || 'unknown';
+    }
+    if (changes.pro_checked_at) {
+      proCheckedAt = Number(changes.pro_checked_at.newValue) || 0;
+    }
+    if (changes.plan_expires_at) {
+      planExpiresAt = changes.plan_expires_at.newValue || null;
+    }
+    if (!isLocalProActive()) {
+      hidePill();
     }
   });
 
@@ -417,6 +460,71 @@
         font-size: 12px;
         color: #64748B;
       }
+
+      .ll-locked-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 14px 8px 6px;
+        gap: 10px;
+      }
+
+      .ll-locked-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background: #FEF3C7;
+        border: 1px solid #FDE68A;
+        color: #D97706;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        font-weight: 800;
+      }
+
+      .ll-locked-title {
+        margin: 0;
+        font-size: 14.5px;
+        font-weight: 800;
+        color: #0F172A;
+      }
+
+      .ll-locked-desc {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.5;
+        color: #475569;
+      }
+
+      .ll-btn-upgrade {
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        margin-top: 4px;
+        padding: 10px 14px;
+        border: none;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #F59E0B 0%, #EA580C 100%);
+        color: #FFFFFF;
+        font-size: 12.5px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 6px 16px -4px rgba(245, 158, 11, 0.45);
+        transition: filter 0.14s ease, transform 0.12s ease;
+      }
+
+      .ll-btn-upgrade:hover {
+        filter: brightness(1.05);
+      }
+
+      .ll-btn-upgrade:active {
+        transform: scale(0.985);
+      }
     `;
 
     shadowRoot.appendChild(style);
@@ -601,6 +709,34 @@
     popoverEl.style.top = `${Math.round(top)}px`;
   }
 
+  function renderLockedPopover(popoverEl, bodyEl, code, customMessage) {
+    const speakBtn = popoverEl.querySelector('#ll-speak-btn');
+    if (speakBtn) speakBtn.style.display = 'none';
+
+    const isExpired = code === 'SUBSCRIPTION_EXPIRED';
+    const title = isExpired
+      ? 'Masa Aktif Pro Berakhir'
+      : 'Fitur Khusus LingoLoop Pro';
+    const fallbackDesc = isExpired
+      ? 'Masa aktif langganan LingoLoop Pro Anda telah habis. Perpanjang paket Pro di dashboard untuk kembali memakai extension.'
+      : 'Browser Extension hanya tersedia untuk akun LingoLoop Pro aktif. Upgrade paket Anda di dashboard untuk membuka fitur ini.';
+
+    bodyEl.innerHTML = `
+      <div class="ll-locked-box">
+        <div class="ll-locked-icon" aria-hidden="true">🔒</div>
+        <h4 class="ll-locked-title">${escapeHtml(title)}</h4>
+        <p class="ll-locked-desc">${escapeHtml(customMessage || fallbackDesc)}</p>
+        <button type="button" id="ll-upgrade-btn" class="ll-btn-upgrade">
+          ${isExpired ? 'Perpanjang Pro di Dashboard ↗' : 'Upgrade ke Pro di Dashboard ↗'}
+        </button>
+      </div>
+    `;
+
+    bodyEl.querySelector('#ll-upgrade-btn')?.addEventListener('click', () => {
+      sendMessage({ type: 'OPEN_DASHBOARD' });
+    });
+  }
+
   async function openPopover(rawWord, sourceSentence = '', rect = null) {
     const word = cleanHighlightedWord(rawWord);
     if (!word) return;
@@ -632,7 +768,7 @@
         <div class="ll-loading">
           <div class="ll-loading-row">
             <span class="ll-spinner"></span>
-            <span>Mencari arti &amp; contoh...</span>
+            <span>Memverifikasi akses Pro &amp; mencari arti...</span>
           </div>
           <div class="ll-skel"></div>
           <div class="ll-skel sm"></div>
@@ -643,9 +779,55 @@
     root.appendChild(popover);
 
     popover.querySelector('#ll-close-btn')?.addEventListener('click', () => hidePopover(true));
-    popover.querySelector('#ll-speak-btn')?.addEventListener('click', () => speakWord(word));
+    popover.querySelector('#ll-speak-btn')?.addEventListener('click', () => {
+      if (!isLocalProActive()) return;
+      speakWord(word);
+    });
 
-    // Panggil Decks & AI Auto-Fill lewat background.js (bebas CORS/Mixed Content)
+    const bodyEl = popover.querySelector('#ll-body');
+    const metaEl = popover.querySelector('#ll-meta-row');
+
+    // 1. Cek status login & Pro aktif terlebih dahulu langsung dari server bila belum active
+    const statusRes = await sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
+    if (!root.contains(popover)) return;
+
+    if (
+      statusRes.code === 'NOT_LOGGED_IN' ||
+      (statusRes.ok && !statusRes.data?.loggedIn)
+    ) {
+      const speakBtn = popover.querySelector('#ll-speak-btn');
+      if (speakBtn) speakBtn.style.display = 'none';
+      bodyEl.innerHTML = `
+        <div class="ll-notice warn">
+          Silakan login dulu lewat ikon <strong>LingoLoop</strong> di pojok kanan atas browser.
+        </div>
+      `;
+      return;
+    }
+
+    if (
+      (!statusRes.ok && isProLockedCode(statusRes.code)) ||
+      (statusRes.ok && !statusRes.data?.is_pro)
+    ) {
+      const lockCode = statusRes.ok ? statusRes.data?.code : statusRes.code;
+      const lockMsg = statusRes.ok ? statusRes.data?.message : statusRes.error;
+      renderLockedPopover(popover, bodyEl, lockCode, lockMsg);
+      positionPopover(popover, rect);
+      return;
+    }
+
+    if (!statusRes.ok) {
+      const speakBtn = popover.querySelector('#ll-speak-btn');
+      if (speakBtn) speakBtn.style.display = 'none';
+      bodyEl.innerHTML = `
+        <div class="ll-notice error">${escapeHtml(
+          statusRes.error || 'Gagal memverifikasi status langganan ke Backend.'
+        )}</div>
+      `;
+      return;
+    }
+
+    // 2. Panggil Decks & AI Auto-Fill lewat background.js (endpoint terproteksi Pro)
     const [decksRes, autoFillRes] = await Promise.all([
       sendMessage({ type: 'GET_DECKS' }),
       sendMessage({ type: 'AUTO_FILL', word, context: 'daily' }),
@@ -654,16 +836,32 @@
     // Pastikan popover belum ditutup user saat menunggu response
     if (!root.contains(popover)) return;
 
-    const bodyEl = popover.querySelector('#ll-body');
-    const metaEl = popover.querySelector('#ll-meta-row');
-
     // Jika user belum login
     if (decksRes.code === 'NOT_LOGGED_IN' || autoFillRes.code === 'NOT_LOGGED_IN') {
+      const speakBtn = popover.querySelector('#ll-speak-btn');
+      if (speakBtn) speakBtn.style.display = 'none';
       bodyEl.innerHTML = `
         <div class="ll-notice warn">
           Silakan login dulu lewat ikon <strong>LingoLoop</strong> di pojok kanan atas browser.
         </div>
       `;
+      return;
+    }
+
+    // Jika backend menolak dengan 403 (PRO_REQUIRED / SUBSCRIPTION_EXPIRED)
+    if (
+      decksRes.status === 403 ||
+      autoFillRes.status === 403 ||
+      isProLockedCode(decksRes.code) ||
+      isProLockedCode(autoFillRes.code)
+    ) {
+      const lockCode = isProLockedCode(decksRes.code)
+        ? decksRes.code
+        : autoFillRes.code;
+      const lockMsg =
+        decksRes.status === 403 ? decksRes.error : autoFillRes.error;
+      renderLockedPopover(popover, bodyEl, lockCode, lockMsg);
+      positionPopover(popover, rect);
       return;
     }
 
@@ -807,6 +1005,11 @@
       });
 
       if (!saveRes.ok) {
+        if (saveRes.status === 403 || isProLockedCode(saveRes.code)) {
+          renderLockedPopover(popover, bodyEl, saveRes.code, saveRes.error);
+          positionPopover(popover, rect);
+          return;
+        }
         saveBtn.disabled = false;
         saveBtn.textContent = 'Simpan ke Deck';
         errorSlot.innerHTML = `<div class="ll-notice error">${escapeHtml(
@@ -851,6 +1054,19 @@
     }
 
     if (!floatingEnabled) return;
+    if (!isLocalProActive()) {
+      hidePill();
+      // Jika user sudah login tapi status lokal masih non-Pro, lakukan cek diam-diam berkala
+      // agar jika akun baru saja di-upgrade ke Pro, floating pill langsung aktif tanpa reload tab.
+      if (hasAccessToken && Date.now() - lastSilentRecheckAt > PRO_UPGRADE_RECHECK_COOLDOWN_MS) {
+        lastSilentRecheckAt = Date.now();
+        void sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
+      }
+      return;
+    }
+    if (Date.now() - proCheckedAt > PRO_CACHE_TTL_MS) {
+      void sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
+    }
     if (isEditableTarget(event.target)) {
       hidePill();
       return;
@@ -898,6 +1114,18 @@
     if (event.key === 'Escape') {
       hidePill();
       hidePopover(true);
+    }
+  });
+
+  // Saat user kembali ke tab ini setelah upgrade di tab Dashboard, segarkan status Pro otomatis
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !hasAccessToken) return;
+    if (
+      (!isLocalProActive() || Date.now() - proCheckedAt > PRO_CACHE_TTL_MS) &&
+      Date.now() - lastSilentRecheckAt > PRO_UPGRADE_RECHECK_COOLDOWN_MS
+    ) {
+      lastSilentRecheckAt = Date.now();
+      void sendMessage({ type: 'CHECK_PRO_STATUS', force: true });
     }
   });
 

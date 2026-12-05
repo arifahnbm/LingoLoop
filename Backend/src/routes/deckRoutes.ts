@@ -20,7 +20,7 @@ const deckSchema = z.object({
   is_public: z.boolean().optional().default(false),
 });
 
-router.get('/', async (req: Request, res: Response) => {
+export async function handleListDecks(req: Request, res: Response): Promise<void> {
   const userId = req.user!.id;
 
   try {
@@ -74,7 +74,9 @@ router.get('/', async (req: Request, res: Response) => {
     console.error('[GET /api/decks] Error:', error);
     res.status(500).json({ error: 'Gagal memuat daftar deck.' });
   }
-});
+}
+
+router.get('/', handleListDecks);
 
 router.post('/', async (req: Request, res: Response) => {
   const parsed = deckSchema.safeParse(req.body);

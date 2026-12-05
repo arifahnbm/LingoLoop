@@ -12,6 +12,8 @@ import {
   ExampleSentence,
   Flashcard,
   MicroStory,
+  ProAssetType,
+  ProAssetsMetadata,
   ProfileOverviewResponse,
   PublicAppConfig,
   QuotaSummary,
@@ -380,4 +382,130 @@ export const lingoloopApi = {
       },
       true
     ),
+
+  requestAdminAssetUploadUrl: (payload: {
+    asset_type: ProAssetType;
+    file_name: string;
+    content_type: string;
+    file_size: number;
+  }) =>
+    apiRequest<{
+      signed_url: string;
+      token: string;
+      path: string;
+      safe_file_name: string;
+      resolved_mime: string;
+    }>(
+      '/api/admin/assets/upload-url',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      true
+    ),
+
+  confirmAdminAssetUpload: (payload: {
+    asset_type: ProAssetType;
+    path: string;
+    file_name: string;
+    file_size: number;
+    content_type: string;
+  }) =>
+    apiRequest<{ settings: SafeAppSettings }>(
+      '/api/admin/assets/confirm',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      true
+    ),
+
+  getAdminAssetPreviewUrl: (assetType: ProAssetType) =>
+    apiRequest<{
+      url: string;
+      file_name: string | null;
+      mime_type: string | null;
+    }>(`/api/admin/assets/${assetType}/preview-url`, {}, true),
+
+  deleteAdminAsset: (assetType: ProAssetType) =>
+    apiRequest<{ settings: SafeAppSettings }>(
+      `/api/admin/assets/${assetType}`,
+      {
+        method: 'DELETE',
+      },
+      true
+    ),
+
+  getProAssets: () => apiRequest<ProAssetsMetadata>('/api/pro/assets'),
+
+  getProExtensionDownloadUrl: () =>
+    apiRequest<{
+      download_url: string;
+      file_name: string;
+      file_size: number | null;
+      updated_at: string | null;
+      expires_in_seconds: number;
+    }>('/api/pro/extension/download'),
+
+  getProTutorialVideoUrl: () =>
+    apiRequest<{
+      video_url: string;
+      file_name: string | null;
+      mime_type: string;
+      file_size: number | null;
+      updated_at: string | null;
+      expires_in_seconds: number;
+    }>('/api/pro/tutorial-video/url'),
 };
+
+export function uploadFileToSignedUrl(
+  signedUrl: string,
+  file: File,
+  resolvedMime: string,
+  onProgress?: (percent: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', signedUrl, true);
+    xhr.setRequestHeader('x-upsert', 'true');
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onProgress(percent);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (onProgress) onProgress(100);
+        resolve();
+      } else {
+        let errMessage = `Upload gagal (HTTP ${xhr.status}).`;
+        try {
+          const parsed = JSON.parse(xhr.responseText);
+          if (parsed?.message || parsed?.error) {
+            errMessage = parsed.message || parsed.error;
+          }
+        } catch {
+          // Abaikan parse error
+        }
+        reject(new Error(errMessage));
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Koneksi terputus saat mengunggah file ke Supabase Storage.'));
+    };
+
+    const normalizedFile =
+      file.type === resolvedMime
+        ? file
+        : new File([file], file.name, { type: resolvedMime });
+
+    const formData = new FormData();
+    formData.append('cacheControl', '3600');
+    formData.append('', normalizedFile);
+    xhr.send(formData);
+  });
+}

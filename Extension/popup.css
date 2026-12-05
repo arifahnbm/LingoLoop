@@ -480,3 +480,74 @@ input:focus,
   height: 1px;
   background: #e2e8f0;
 }
+
+/* Locked State View */
+.locked-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 20px 16px;
+  gap: 10px;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 65%);
+  border-color: #fde68a;
+}
+
+.locked-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  color: #d97706;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.locked-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.locked-desc {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.locked-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.btn-upgrade {
+  width: 100%;
+  border: none;
+  border-radius: 11px;
+  padding: 11px 14px;
+  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -6px rgba(245, 158, 11, 0.45);
+  transition: filter 0.14s ease, transform 0.12s ease;
+}
+
+.btn-upgrade:hover {
+  filter: brightness(1.05);
+}
+
+.btn-upgrade:active {
+  transform: scale(0.985);
+}
